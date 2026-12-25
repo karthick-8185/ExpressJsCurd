@@ -73,7 +73,7 @@ export const getUserById = async (req, res) => {
         .json({ success: false, message: "User ID must be a positive number" });
     }
 
-    const user = await User.findOne({ id });
+    const user = await User.findOne({ id }).select("-__v");
     if (!user) {
       return res
         .status(404)
@@ -132,6 +132,77 @@ export const updateuserById = async (req, res) => {
         .status(409)
         .json({ success: false, message: "Email already exists" });
     }
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const patchUser = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) {
+    return res
+      .status(400)
+      .json({ success: false, message: "User ID must be a positive number" });
+  }
+
+  try {
+    const { name, email, role } = req.body ?? {};
+    const updates = {};
+    if (name !== undefined) updates.name = name;
+    if (email !== undefined) updates.email = email;
+    if (role !== undefined) updates.role = role;
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Provide at least one field to update",
+      });
+    }
+
+    const updatedUser = await User.findOneAndUpdate(
+      { id },
+      { $set: updates },
+      { new: true, runValidators: true },
+    ).select("-__v");
+    if (!updatedUser) {
+      return res
+        .status(404)
+        .json({ success: false, message: "User not found" });
+    }
+    return res.status(200).json({
+      success: true,
+      message: "User updated successfully",
+      data: updatedUser,
+    });
+  } catch (error) {
+    if (error?.code === 11000 && error.keyPattern?.email) {
+      return res
+        .status(409)
+        .json({ success: false, message: "Email already exists" });
+    }
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deleteUserById = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) {
+    return res
+      .status(400)
+      .json({ success: false, message: "User ID must be a positive number" });
+  }
+
+  try {
+    const result = await User.deleteOne({ id });
+    if (result.deletedCount === 0) {
+      return res
+        .status(404)
+        .json({ success: false, message: "User not found" });
+    }
+
+    return res
+      .status(200)
+      .json({ success: true, message: "User deleted successfully" });
+  } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
