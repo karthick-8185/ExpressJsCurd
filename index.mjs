@@ -3,6 +3,7 @@ import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
 import userRoutes from "./routes/userRoutes.mjs";
+import User from "./models/users.mjs";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -13,7 +14,11 @@ app.use("/api/users", userRoutes);
 
 mongoose
   .connect(process.env.MONGO_URI)
-  .then(() => {
+  .then(async () => {
+    await User.updateMany(
+      { isDeleted: { $exists: false } },
+      { $set: { isDeleted: false } },
+    );
     console.log("MongoDB connected");
   })
   .catch((err) => {

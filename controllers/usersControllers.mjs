@@ -1,5 +1,7 @@
 import User from "../models/users.mjs";
 import Counter from "../models/counter.mjs";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcryptjs";
 
 const getNextUserId = async () => {
   const highestUser = await User.findOne({ id: { $type: "number" } })
@@ -22,38 +24,171 @@ const getNextUserId = async () => {
   return counter.seq;
 };
 
-export const createUsers = async (req, res) => {
+const generateToken = (userId, role) => {
+  return jwt.sign({ userId, role }, process.env.JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN || "1d",
+  });
+};
+
+export const register = async (req, res) => {
   try {
-    const { name, email, gender, status } = req.body;
-    const userExists = await User.findOne({ email });
-    if (userExists) {
-      return res
-        .status(409)
-        .json({ success: false, message: "Email already exists" });
+    const { name, email, password, role } = req.body;
+
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      return res.status(400).json({ message: "Email already registered" });
     }
-    const id = await getNextUserId();
-    const user = await User.create({ id, name, email, gender, status });
-    res
-      .status(201)
-      .json({
-        success: true,
-        message: "User created successfully",
-        data: user.toObject({ versionKey: false }),
-      })
-      .select("-__v");
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
+
+    // Generate the next numeric id using your helper
+    const nextId = await getNextUserId();
+
+    const user = await User.create({
+      id: nextId,
+      name,
+      email,
+      password: hashedPassword,
+      role,
+    });
+
+    const token = generateToken(user._id, user.role);
+
+    res.status(201).json({
+      token,
+      success: true,
+      message: "User registred successfully",
+      data: user,
+      // user: {
+      //   id: user.id,
+      //   name: user.name,
+      //   email: user.email,
+      //   role: user.role,
+      // },
+    });
   } catch (error) {
-    if (error?.code === 11000 && error.keyPattern?.email) {
-      return res
-        .status(409)
-        .json({ success: false, message: "Email already exists" });
+    res.status(400).json({ message: error.message });
+  }
+};
+
+export const login = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    // Explicitly include password since select: false is set on the schema
+    const user = await User.findOne({ email }).select("+password");
+    if (!user) {
+      return res.status(401).json({ message: "Invalid email or password" });
     }
+
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
+      return res.status(401).json({ message: "Invalid email or password" });
+    }
+
+    const token = generateToken(user._id, user.role);
+
+    res.status(200).json({
+      token,
+      message: "User logged in successfully",
+      success: true,
+      data: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+      // user: {
+      //   id: user.id,
+      //   name: user.name,
+      //   email: user.email,
+      //   role: user.role,
+      // },
+    });
+  } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
+// export const createUsers = async (req, res) => {
+//   try {
+//     const { name, email, gender, status } = req.body;
+//     const userExists = await User.findOne({ email });
+//     if (userExists) {
+//       return res
+//         .status(409)
+//         .json({ success: false, message: "Email already exists" });
+//     }
+//     const id = await getNextUserId();
+//     const user = await User.create({
+//       id,
+//       name,
+//       email,
+//       gender,
+//       status,
+//       isDeleted: false,
+//     });
+//     res
+//       .status(201)
+//       .json({
+//         success: true,
+//         message: "User created successfully",
+//         data: user.toObject({ versionKey: false }),
+//       })
+//       .select("-__v");
+//   } catch (error) {
+//     if (error?.code === 11000 && error.keyPattern?.email) {
+//       return res
+//         .status(409)
+//         .json({ success: false, message: "Email already exists" });
+//     }
+//     res.status(500).json({ message: error.message });
+//   }
+// };
+
 export const getAllUsers = async (req, res) => {
   try {
-    const users = await User.find().sort({ createdAt: -1 });
+    const { search, role, isDeleted, sort } = req.query;
+    if (isDeleted !== undefined && !["true", "false"].includes(isDeleted)) {
+      return res.status(400).json({
+        success: false,
+        message: "isDeleted must be either true or false",
+      });
+    }
+    const filter = {
+      isDeleted: isDeleted === "true",
+    };
+
+    if (search?.trim()) {
+      const escapedSearch = search
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const searchPattern = new RegExp(escapedSearch, "i");
+      filter.$or = [{ name: searchPattern }, { email: searchPattern }];
+    }
+
+    if (role) {
+      if (!["admin", "user"].includes(role)) {
+        return res.status(400).json({
+          success: false,
+          message: "Role must be either admin or user",
+        });
+      }
+      filter.role = role;
+    }
+
+    const users = await User.find(filter)
+      .select("-__v")
+      //1 = ascending order
+      .sort({ createdAt: sort === "asc" ? 1 : -1 });
+    if (!users.length) {
+      return res.status(404).json({
+        success: true,
+        message: "No match found",
+      });
+    }
+
     res.status(200).json({
       success: true,
       data: users,
@@ -73,7 +208,7 @@ export const getUserById = async (req, res) => {
         .json({ success: false, message: "User ID must be a positive number" });
     }
 
-    const user = await User.findOne({ id }).select("-__v");
+    const user = await User.findOne({ id, isDeleted: false }).select("-__v");
     if (!user) {
       return res
         .status(404)
@@ -112,7 +247,7 @@ export const updateuserById = async (req, res) => {
     }
 
     const updatedUser = await User.findOneAndUpdate(
-      { id },
+      { id, isDeleted: false },
       { $set: updates },
       { new: true, runValidators: true },
     ).select("-__v");
@@ -159,7 +294,7 @@ export const patchUser = async (req, res) => {
     }
 
     const updatedUser = await User.findOneAndUpdate(
-      { id },
+      { id, isDeleted: false },
       { $set: updates },
       { new: true, runValidators: true },
     ).select("-__v");
@@ -193,7 +328,11 @@ export const deleteUserById = async (req, res) => {
 
   try {
     const result = await User.deleteOne({ id });
-    if (result.deletedCount === 0) {
+    // const result = await User.findOneAndUpdate(
+    //   { id, isDeleted: false },
+    //   { $set: { isDeleted: true } },
+    // );
+    if (!result) {
       return res
         .status(404)
         .json({ success: false, message: "User not found" });

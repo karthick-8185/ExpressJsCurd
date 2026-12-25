@@ -18,10 +18,23 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
+    password: {
+      type: String,
+      required: [true, "Password is required"],
+      minlength: [6, "Password must be at least 6 characters"],
+      select: false, // Hidden by default in queries
+    },
     role: {
       type: String,
-      enum: ["admin", "user"],
+      enum: {
+        values: ["admin", "user"],
+        message: "{VALUE} is not a supported role",
+      },
       default: "user",
+    },
+    isDeleted: {
+      type: Boolean,
+      default: false,
     },
   },
   { id: false, timestamps: true },

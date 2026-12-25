@@ -1,20 +1,24 @@
 import express from "express";
 import {
-  createUsers,
+  // createUsers,
   deleteUserById,
   getAllUsers,
   getUserById,
   patchUser,
   updateuserById,
+  register,
+  login,
 } from "../controllers/usersControllers.mjs";
+import { protect } from "../middlewares/authMiddleware.mjs";
 
 const router = express.Router();
 
-router.post("/", createUsers);
-router.get("/", getAllUsers);
-router.get("/:id", getUserById);
-router.put("/:id", updateuserById);
-router.patch("/:id", patchUser);
-router.delete("/:id", deleteUserById);
+router.post("/register", register);
+router.post("/login", login);
+router.get("/", protect, getAllUsers);
+router.get("/:id", protect, getUserById);
+router.put("/:id", protect, updateuserById);
+router.patch("/:id", protect, patchUser);
+router.delete("/:id", protect, deleteUserById);
 
 export default router;
