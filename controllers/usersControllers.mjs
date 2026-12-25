@@ -57,6 +57,85 @@ const SubtractTool = tool(async ({ a, b }) => String(a - b), {
   }),
 });
 
+const getWeather = tool(
+  async ({ city }) => {
+    const geocodingUrl = new URL("https://geocoding-api.open-meteo.com/v1/search");
+    geocodingUrl.search = new URLSearchParams({
+      name: city,
+      count: "1",
+      language: "en",
+      format: "json",
+    });
+
+    const geocodingResponse = await fetch(geocodingUrl);
+    if (!geocodingResponse.ok) {
+      throw new Error(`City lookup failed with status ${geocodingResponse.status}`);
+    }
+
+    const geocodingData = await geocodingResponse.json();
+    const location = geocodingData.results?.[0];
+    if (!location) {
+      throw new Error(`Could not find a location for "${city}"`);
+    }
+
+    const forecastUrl = new URL("https://api.open-meteo.com/v1/forecast");
+    forecastUrl.search = new URLSearchParams({
+      latitude: String(location.latitude),
+      longitude: String(location.longitude),
+      current:
+        "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
+      timezone: "auto",
+    });
+
+    const forecastResponse = await fetch(forecastUrl);
+    if (!forecastResponse.ok) {
+      throw new Error(`Weather lookup failed with status ${forecastResponse.status}`);
+    }
+
+    const forecastData = await forecastResponse.json();
+    const current = forecastData.current;
+    if (!current) {
+      throw new Error(`Current weather is unavailable for "${city}"`);
+    }
+
+    const weatherDescriptions = {
+      0: "clear sky",
+      1: "mainly clear",
+      2: "partly cloudy",
+      3: "overcast",
+      45: "fog",
+      48: "depositing rime fog",
+      51: "light drizzle",
+      53: "moderate drizzle",
+      55: "dense drizzle",
+      61: "slight rain",
+      63: "moderate rain",
+      65: "heavy rain",
+      71: "slight snow",
+      73: "moderate snow",
+      75: "heavy snow",
+      80: "slight rain showers",
+      81: "moderate rain showers",
+      82: "violent rain showers",
+      95: "thunderstorm",
+      96: "thunderstorm with slight hail",
+      99: "thunderstorm with heavy hail",
+    };
+    const condition =
+      weatherDescriptions[current.weather_code] ??
+      `weather code ${current.weather_code}`;
+
+    return `Current weather in ${location.name}, ${location.country}: ${current.temperature_2m}°C, feels like ${current.apparent_temperature}°C, ${condition}, humidity ${current.relative_humidity_2m}%, wind ${current.wind_speed_10m} km/h.`;
+  },
+  {
+    name: "weather",
+    description: "Get the current weather for a city by name",
+    schema: z.object({
+      city: z.string().trim().min(1),
+    }),
+  },
+);
+
 export const register = async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
@@ -375,8 +454,9 @@ export const deleteUserById = async (req, res) => {
 
 const agent = createAgent({
   model: "google-genai:gemini-3.5-flash",
-  tools: [AddTool, SubtractTool],
-  systemPrompt: "you are an helpful ai assiatance Use the tools for arithmetic",
+  tools: [AddTool, SubtractTool, getWeather],
+  systemPrompt:
+    "You are a helpful assistant. Use arithmetic tools for calculations and the weather tool for current weather. Do not guess current weather.",
 });
 
 export const AiChat = async (req, res) => {
@@ -387,5 +467,10 @@ export const AiChat = async (req, res) => {
     });
     const response = result?.messages?.at(-1).content;
     res.status(200).json({ response: response });
-  } catch (error) {}
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
 };
