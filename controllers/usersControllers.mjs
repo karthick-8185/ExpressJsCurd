@@ -2,6 +2,8 @@ import User from "../models/users.mjs";
 import Counter from "../models/counter.mjs";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
+import { createAgent, tool } from "langchain";
+import z from "zod";
 
 const getNextUserId = async () => {
   const highestUser = await User.findOne({ id: { $type: "number" } })
@@ -29,6 +31,31 @@ const generateToken = (userId, role) => {
     expiresIn: process.env.JWT_EXPIRES_IN || "1d",
   });
 };
+
+const AddTool = tool(
+  async ({ a, b }) => {
+    console.log();
+    return String(a + b);
+    console.log("add called");
+  },
+  {
+    name: "add",
+    description: "Add two numbers",
+    schema: z.object({
+      a: z.number(),
+      b: z.number(),
+    }),
+  },
+);
+
+const SubtractTool = tool(async ({ a, b }) => String(a - b), {
+  name: "subtract",
+  description: "Subtract the second number from the first",
+  schema: z.object({
+    a: z.number(),
+    b: z.number(),
+  }),
+});
 
 export const register = async (req, res) => {
   try {
@@ -344,4 +371,21 @@ export const deleteUserById = async (req, res) => {
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
+};
+
+const agent = createAgent({
+  model: "google-genai:gemini-3.5-flash",
+  tools: [AddTool, SubtractTool],
+  systemPrompt: "you are an helpful ai assiatance Use the tools for arithmetic",
+});
+
+export const AiChat = async (req, res) => {
+  const { query } = req.body;
+  try {
+    const result = await agent.invoke({
+      messages: [{ role: "user", content: query }],
+    });
+    const response = result?.messages?.at(-1).content;
+    res.status(200).json({ response: response });
+  } catch (error) {}
 };
