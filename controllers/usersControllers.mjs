@@ -256,6 +256,36 @@ export const login = async (req, res) => {
 export const getAllUsers = async (req, res) => {
   try {
     const { search, role, isDeleted, sort } = req.query;
+    const pageParam = req.query.page ?? "1";
+    const limitParam = req.query.limit ?? "10";
+
+    if (
+      typeof pageParam !== "string" ||
+      !/^\d+$/.test(pageParam) ||
+      typeof limitParam !== "string" ||
+      !/^\d+$/.test(limitParam)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "page and limit must be positive integers",
+      });
+    }
+
+    const page = Number(pageParam);
+    const limit = Number(limitParam);
+    if (
+      !Number.isSafeInteger(page) ||
+      !Number.isSafeInteger(limit) ||
+      page < 1 ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "page must be positive and limit must be between 1 and 100",
+      });
+    }
+
     if (isDeleted !== undefined && !["true", "false"].includes(isDeleted)) {
       return res.status(400).json({
         success: false,
@@ -284,21 +314,28 @@ export const getAllUsers = async (req, res) => {
       filter.role = role;
     }
 
-    const users = await User.find(filter)
-      .select("-__v")
-      //1 = ascending order
-      .sort({ createdAt: sort === "asc" ? 1 : -1 });
-    if (!users.length) {
-      return res.status(404).json({
-        success: true,
-        message: "No match found",
-      });
-    }
+    const [users, totalUsers] = await Promise.all([
+      User.find(filter)
+        .select("-__v")
+        .sort({ createdAt: sort === "asc" ? 1 : -1 })
+        .skip((page - 1) * limit)
+        .limit(limit),
+      User.countDocuments(filter),
+    ]);
+    const totalPages = Math.ceil(totalUsers / limit);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data: users,
-      message: "Retrived all users sucessfully",
+      pagination: {
+        currentPage: page,
+        pageSize: limit,
+        totalUsers,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1 && totalPages > 0,
+      },
+      message: "Users retrieved successfully",
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
