@@ -5,11 +5,9 @@ import cors from "cors";
 import userRoutes from "./routes/userRoutes.mjs";
 import expenseRoutes from "./routes/expenseRoutes.mjs";
 import User from "./models/users.mjs";
-import { AiChat } from "./controllers/usersControllers.mjs";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-
 
 app.use(cors({ origin: "http://localhost:3000" }));
 app.use(express.json());
@@ -29,8 +27,6 @@ mongoose
     console.log(err);
     process.exit(1);
   });
-
-app.post("/chat", AiChat);
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);

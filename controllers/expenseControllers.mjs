@@ -44,7 +44,7 @@ export const postExpense = async (req, res) => {
 
 export const getExpensesById = async (req, res) => {
   try {
-    const expense = await Expense.findById(req.params._id);
+    const expense = await Expense.findById(req.params.id);
     if (!expense) {
       return res.status(404).json({
         success: false,
@@ -65,6 +65,7 @@ export const getExpensesById = async (req, res) => {
       data: expense,
     });
   } catch (error) {
+    console.log(error, "rrttttttttt");
     if (error.name === "CastError") {
       return res.status(400).json({
         success: false,
@@ -75,6 +76,71 @@ export const getExpensesById = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: error.message,
+    });
+  }
+};
+
+export const getExpenseTotalsByCategory = async (req, res) => {
+  try {
+    const totals = await Expense.aggregate([
+      { $match: { userId: req.user.id } },
+      {
+        $group: {
+          _id: "$category",
+          totalSpent: { $sum: "$amount" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          category: "$_id",
+          totalSpent: 1,
+        },
+      },
+      { $sort: { category: 1 } },
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: totals,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export const deleteExpense = async (req, res) => {
+  try {
+    const expense = await Expense.findOneAndDelete({
+       _id: req.params.id,
+       userId: req.user.id,
+    });
+
+    if (!expense) {
+      return res.status(404).json({
+        success: false,
+         message: "Expense not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Expense deleted successfully",
+    });
+  } catch (error) {
+    if (error.name === "CastError") {
+       return res.status(400).json({
+         success: false,
+         message: "Invalid expense ID",
+       });
+    }
+
+    return res.status(500).json({
+       success: false,
+       message: error.message,
     });
   }
 };
