@@ -3,6 +3,7 @@ import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
 import userRoutes from "./routes/userRoutes.mjs";
+import expenseRoutes from "./routes/expenseRoutes.mjs";
 import User from "./models/users.mjs";
 import { AiChat } from "./controllers/usersControllers.mjs";
 
@@ -13,6 +14,7 @@ const PORT = process.env.PORT || 5000;
 app.use(cors({ origin: "http://localhost:3000" }));
 app.use(express.json());
 app.use("/api/users", userRoutes);
+app.use("/api/expenses", expenseRoutes);
 
 mongoose
   .connect(process.env.MONGO_URI)

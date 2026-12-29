@@ -42,17 +42,39 @@ export const postExpense = async (req, res) => {
   }
 };
 
-export const getExpensesById = async (req,res) =>{
-  const {id}=req.params.id
+export const getExpensesById = async (req, res) => {
   try {
-    const result = Expense.findOne({id})
-    res.status(201).json({
-      data:result,
-      sucess:true,
-      message:"success"
-    })
-  } catch (error) {
-    
-  }
+    const expense = await Expense.findById(req.params._id);
+    if (!expense) {
+      return res.status(404).json({
+        success: false,
+        message: "Expense not found",
+      });
+    }
 
-}
+    if (expense.userId !== req.user.id) {
+      return res.status(404).json({
+        success: false,
+        message: "Expense not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Expense retrieved successfully",
+      data: expense,
+    });
+  } catch (error) {
+    if (error.name === "CastError") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid expense ID",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};

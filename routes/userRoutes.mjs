@@ -11,7 +11,6 @@ import {
   AiChat,
 } from "../controllers/usersControllers.mjs";
 import { protect } from "../middlewares/authMiddleware.mjs";
-import { postExpense } from "../controllers/expenseControllers.mjs";
 
 const router = express.Router();
 
@@ -23,6 +22,5 @@ router.get("/:id", protect, getUserById);
 router.put("/:id", protect, updateuserById);
 router.patch("/:id", protect, patchUser);
 router.delete("/:id", protect, deleteUserById);
-router.post("/postExpenses/:id", protect, postExpense);
 
 export default router;
