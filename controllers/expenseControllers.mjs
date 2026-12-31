@@ -115,14 +115,14 @@ export const getExpenseTotalsByCategory = async (req, res) => {
 export const deleteExpense = async (req, res) => {
   try {
     const expense = await Expense.findOneAndDelete({
-       _id: req.params.id,
-       userId: req.user.id,
+      _id: req.params.id,
+      userId: req.user.id,
     });
 
     if (!expense) {
       return res.status(404).json({
         success: false,
-         message: "Expense not found",
+        message: "Expense not found",
       });
     }
 
@@ -132,15 +132,72 @@ export const deleteExpense = async (req, res) => {
     });
   } catch (error) {
     if (error.name === "CastError") {
-       return res.status(400).json({
-         success: false,
-         message: "Invalid expense ID",
-       });
+      return res.status(400).json({
+        success: false,
+        message: "Invalid expense ID",
+      });
     }
 
     return res.status(500).json({
-       success: false,
-       message: error.message,
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export const updateExpenses = async (req, res) => {
+  try {
+    const { title, amount, category, date, notes } = req.body ?? {};
+    const updates = {};
+    if (title !== undefined) updates.title = title;
+    if (amount !== undefined) updates.amount = amount;
+    if (category !== undefined) updates.category = category;
+    if (date !== undefined) updates.date = date;
+    if (notes !== undefined) updates.notes = notes;
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Provide at least one field to update",
+      });
+    }
+
+    const updatedExpense = await Expense.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user.id },
+      { $set: updates },
+      { new: true, runValidators: true },
+    );
+
+    if (!updatedExpense) {
+      return res.status(404).json({
+        success: false,
+        message: "Expense not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Expense updated successfully",
+      data: updatedExpense,
+    });
+  } catch (error) {
+    if (error.name === "CastError") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid expense ID",
+      });
+    }
+
+    if (error.name === "ValidationError") {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: error.message,
     });
   }
 };

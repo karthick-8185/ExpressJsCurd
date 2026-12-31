@@ -5,13 +5,15 @@ import {
   getExpenseTotalsByCategory,
   getExpensesById,
   postExpense,
+  updateExpenses,
 } from "../controllers/expenseControllers.mjs";
 
 const router = express.Router();
 
 router.post("/postExpenses/:id", protect, postExpense);
 router.get("/getExpense/:id", protect, getExpensesById);
+router.patch("/patchExpense/:id", protect, updateExpenses);
 router.delete("/deleteExpense/:id", protect, deleteExpense);
-router.get("/summary/by-category", protect, getExpenseTotalsByCategory);
+router.get("/summary/byCategory", protect, getExpenseTotalsByCategory);
 
 export default router;
